@@ -49,8 +49,16 @@ class PlaybackService : MediaSessionService() {
                     resumptionExecutor.submit<MediaSession.MediaItemsWithStartPosition> {
                         val repo = MusicRepository(this@PlaybackService)
                         val all = runBlocking { repo.loadSongs() }
-                        val recentIds = runBlocking { AppDatabase.get(this@PlaybackService).recentDao().observeIds().first() }
-                        val ordered = recentIds.mapNotNull { id -> all.firstOrNull { it.id == id } }.ifEmpty { all }
+                        val db = AppDatabase.get(this@PlaybackService)
+                        // Default for media-panel resumption: the user's first playlist, in playlist order.
+                        val playlistIds = runBlocking {
+                            val firstPlaylist = db.playlistDao().observePlaylists().first().firstOrNull()
+                            if (firstPlaylist != null) db.playlistDao().observeSongIds(firstPlaylist.playlist.id).first() else emptyList()
+                        }
+                        val playlistSongs = playlistIds.mapNotNull { id -> all.firstOrNull { it.id == id } }
+                        val recentIds = runBlocking { db.recentDao().observeIds().first() }
+                        val recentSongs = recentIds.mapNotNull { id -> all.firstOrNull { it.id == id } }
+                        val ordered = playlistSongs.ifEmpty { recentSongs }.ifEmpty { all }
                         val items = ordered.map { s ->
                             MediaItem.Builder().setMediaId(s.id.toString()).setUri(s.uri)
                                 .setMediaMetadata(
