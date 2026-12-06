@@ -12,6 +12,7 @@ import androidx.media3.session.MediaSessionService
 import com.pulse.musicplayer.MainActivity
 @UnstableApi
 class PlaybackService : MediaSessionService() {
+    companion object { @Volatile var currentAudioSessionId: Int = 0 }
     private var mediaSession: MediaSession? = null
     lateinit var player: ExoPlayer private set
     override fun onCreate() {
@@ -19,6 +20,7 @@ class PlaybackService : MediaSessionService() {
         val audioAttrs = AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build()
         player = ExoPlayer.Builder(this).setAudioAttributes(audioAttrs, true)
             .setHandleAudioBecomingNoisy(true).setWakeMode(C.WAKE_MODE_LOCAL).build()
+        currentAudioSessionId = player.audioSessionId
         // Audio focus is handled by ExoPlayer via setAudioAttributes(..., handleAudioFocus=true);
         // becoming-noisy (headphones unplugged) pauses via setHandleAudioBecomingNoisy(true).
         player.addListener(object : Player.Listener {
