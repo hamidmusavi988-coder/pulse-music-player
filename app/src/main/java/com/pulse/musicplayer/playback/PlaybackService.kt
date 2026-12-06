@@ -4,15 +4,25 @@ import android.content.Intent
 import android.media.AudioManager
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
+import com.google.common.util.concurrent.ListenableFuture
+import com.google.common.util.concurrent.MoreExecutors
 import com.pulse.musicplayer.MainActivity
+import com.pulse.musicplayer.data.local.AppDatabase
+import com.pulse.musicplayer.data.repository.MusicRepository
+import java.util.concurrent.Executors
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 @UnstableApi
 class PlaybackService : MediaSessionService() {
     companion object { @Volatile var currentAudioSessionId: Int = 0 }
+    private val resumptionExecutor = MoreExecutors.listeningDecorator(Executors.newSingleThreadExecutor())
     private var mediaSession: MediaSession? = null
     lateinit var player: ExoPlayer private set
     override fun onCreate() {
@@ -27,10 +37,33 @@ class PlaybackService : MediaSessionService() {
             override fun onPlaybackStateChanged(state: Int) { if (state == Player.STATE_ENDED) stopSelf() }
         })
         val intent = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        mediaSession = MediaSession.Builder(this, player).setSessionActivity(intent).build()
+        mediaSession = MediaSession.Builder(this, player).setSessionActivity(intent)
+            .setCallback(object : MediaSession.Callback {
+                // Lets Android's media panel (Quick Settings / lock screen / output switcher)
+                // offer Pulse for resumption like Spotify: when the user taps play there,
+                // the system asks the service for something to play without opening the app.
+                override fun onPlaybackResumption(
+                    session: MediaSession,
+                    controller: MediaSession.ControllerInfo
+                ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> =
+                    resumptionExecutor.submit<MediaSession.MediaItemsWithStartPosition> {
+                        val repo = MusicRepository(this@PlaybackService)
+                        val all = runBlocking { repo.loadSongs() }
+                        val recentIds = runBlocking { AppDatabase.get(this@PlaybackService).recentDao().observeIds().first() }
+                        val ordered = recentIds.mapNotNull { id -> all.firstOrNull { it.id == id } }.ifEmpty { all }
+                        val items = ordered.map { s ->
+                            MediaItem.Builder().setMediaId(s.id.toString()).setUri(s.uri)
+                                .setMediaMetadata(
+                                    MediaMetadata.Builder().setTitle(s.title).setArtist(s.artist)
+                                        .setAlbumTitle(s.album).setArtworkUri(s.albumArtUri).build()
+                                ).build()
+                        }
+                        MediaSession.MediaItemsWithStartPosition(items, 0, 0L)
+                    }
+            }).build()
         @Suppress("UNUSED_VARIABLE") val am = getSystemService(AudioManager::class.java)
     }
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = mediaSession
     override fun onTaskRemoved(rootIntent: Intent?) { if (!player.playWhenReady || player.mediaItemCount == 0) { stopSelf() } ; super.onTaskRemoved(rootIntent) }
-    override fun onDestroy() { mediaSession?.run { player.release(); release(); mediaSession = null }; super.onDestroy() }
+    override fun onDestroy() { mediaSession?.run { player.release(); release(); mediaSession = null }; resumptionExecutor.shutdown(); super.onDestroy() }
 }
