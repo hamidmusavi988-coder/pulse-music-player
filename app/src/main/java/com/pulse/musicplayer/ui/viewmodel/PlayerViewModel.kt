@@ -62,7 +62,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 override fun onShuffleModeEnabledChanged(v: Boolean) { _state.update { it.copy(shuffle = v) } }
                 override fun onRepeatModeChanged(m: Int) { _state.update { it.copy(repeatMode = when(m){ Player.REPEAT_MODE_ONE->RepeatMode.ONE; Player.REPEAT_MODE_ALL->RepeatMode.ALL; else->RepeatMode.OFF }) } }
             })
-            _state.update { it.copy(audioSessionId = controller?.audioSessionId ?: 0) }
+            _state.update { it.copy(audioSessionId = PlaybackService.currentAudioSessionId) }
             onTrackChanged()
         }, MoreExecutors.directExecutor())
     }
@@ -111,6 +111,6 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     fun addToPlaylist(pid: Long, song: Song) { viewModelScope.launch { val pos = db.playlistDao().maxPosition(pid)+1; db.playlistDao().addSong(PlaylistSongCrossRef(pid, song.id, pos)) } }
     fun removeFromPlaylist(pid: Long, song: Song) { viewModelScope.launch { db.playlistDao().removeSong(pid, song.id) } }
     fun observePlaylistSongs(pid: Long): Flow<List<Long>> = db.playlistDao().observeSongIds(pid)
-    fun audioSessionId(): Int = controller?.audioSessionId ?: _state.value.audioSessionId
+    fun audioSessionId(): Int = if (PlaybackService.currentAudioSessionId != 0) PlaybackService.currentAudioSessionId else _state.value.audioSessionId
     override fun onCleared() { controller?.release(); super.onCleared() }
 }
