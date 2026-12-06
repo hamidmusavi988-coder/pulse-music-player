@@ -33,9 +33,9 @@ class PlaybackService : MediaSessionService() {
         currentAudioSessionId = player.audioSessionId
         // Audio focus is handled by ExoPlayer via setAudioAttributes(..., handleAudioFocus=true);
         // becoming-noisy (headphones unplugged) pauses via setHandleAudioBecomingNoisy(true).
-        player.addListener(object : Player.Listener {
-            override fun onPlaybackStateChanged(state: Int) { if (state == Player.STATE_ENDED) stopSelf() }
-        })
+        // NOTE: deliberately no stopSelf() on STATE_ENDED — stopping the service kills the
+        // media session Android needs for media-panel resumption, so Pulse vanished from
+        // the output switcher. The system manages the service lifecycle for session apps.
         val intent = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         mediaSession = MediaSession.Builder(this, player).setSessionActivity(intent)
             .setCallback(object : MediaSession.Callback {
@@ -72,6 +72,10 @@ class PlaybackService : MediaSessionService() {
         @Suppress("UNUSED_VARIABLE") val am = getSystemService(AudioManager::class.java)
     }
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = mediaSession
-    override fun onTaskRemoved(rootIntent: Intent?) { if (!player.playWhenReady || player.mediaItemCount == 0) { stopSelf() } ; super.onTaskRemoved(rootIntent) }
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        // Do NOT stopSelf() here: when the user swipes Pulse away, the session must stay
+        // resumable so the phone's media panel keeps offering Pulse (Spotify behavior).
+        super.onTaskRemoved(rootIntent)
+    }
     override fun onDestroy() { mediaSession?.run { player.release(); release(); mediaSession = null }; resumptionExecutor.shutdown(); super.onDestroy() }
 }
