@@ -23,7 +23,7 @@ data class PlayerUiState(
     val songs: List<Song> = emptyList(), val queue: List<Song> = emptyList(),
     val currentSong: Song? = null, val isPlaying: Boolean = false,
     val positionMs: Long = 0, val durationMs: Long = 0,
-    val shuffle: Boolean = false, val repeatMode: RepeatMode = RepeatMode.OFF,
+    val shuffle: Boolean = false, val repeatMode: RepeatMode = RepeatMode.ALL,
     val speed: Float = 1f, val searchQuery: String = "", val sortOrder: SortOrder = SortOrder.TITLE,
     val favorites: Set<Long> = emptySet(), val recentIds: List<Long> = emptyList(),
     val sleepTimerRemainingMs: Long? = null, val lyrics: List<LyricLine> = emptyList(),
@@ -62,7 +62,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 override fun onShuffleModeEnabledChanged(v: Boolean) { _state.update { it.copy(shuffle = v) } }
                 override fun onRepeatModeChanged(m: Int) { _state.update { it.copy(repeatMode = when(m){ Player.REPEAT_MODE_ONE->RepeatMode.ONE; Player.REPEAT_MODE_ALL->RepeatMode.ALL; else->RepeatMode.OFF }) } }
             })
-            _state.update { it.copy(audioSessionId = PlaybackService.currentAudioSessionId) }
+            _state.update { it.copy(audioSessionId = PlaybackService.currentAudioSessionId, repeatMode = when(controller?.repeatMode){ Player.REPEAT_MODE_ONE->RepeatMode.ONE; Player.REPEAT_MODE_OFF->RepeatMode.OFF; else->RepeatMode.ALL }) }
             onTrackChanged()
         }, MoreExecutors.directExecutor())
     }
