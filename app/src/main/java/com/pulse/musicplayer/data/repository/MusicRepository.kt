@@ -15,7 +15,14 @@ class MusicRepository(private val context: Context) {
             MediaStore.Audio.Media.ALBUM, MediaStore.Audio.Media.ALBUM_ID, MediaStore.Audio.Media.DURATION,
             MediaStore.Audio.Media.DATA, MediaStore.Audio.Media.DATE_ADDED, MediaStore.Audio.Media.TRACK,
             MediaStore.Audio.Media.SIZE)
-        val selection = "${MediaStore.Audio.Media.IS_MUSIC} != 0"
+        // Only real music the user chose to keep: skip ringtones/notifications/alarms and
+        // very short clips (YouTube Shorts audio, voice notes, sound effects) under 30s.
+        // Duration 0 = metadata missing; keep those rather than hiding real songs.
+        val selection = "${MediaStore.Audio.Media.IS_MUSIC} != 0" +
+            " AND ${MediaStore.Audio.Media.IS_RINGTONE} = 0" +
+            " AND ${MediaStore.Audio.Media.IS_NOTIFICATION} = 0" +
+            " AND ${MediaStore.Audio.Media.IS_ALARM} = 0" +
+            " AND (${MediaStore.Audio.Media.DURATION} >= 30000 OR ${MediaStore.Audio.Media.DURATION} = 0)"
         context.contentResolver.query(collection, projection, selection, null, "${MediaStore.Audio.Media.TITLE} ASC")?.use { c ->
             val idI = c.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
             val titleI = c.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE)
