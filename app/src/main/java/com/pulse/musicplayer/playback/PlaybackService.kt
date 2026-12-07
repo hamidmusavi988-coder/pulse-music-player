@@ -31,6 +31,9 @@ class PlaybackService : MediaSessionService() {
         player = ExoPlayer.Builder(this).setAudioAttributes(audioAttrs, true)
             .setHandleAudioBecomingNoisy(true).setWakeMode(C.WAKE_MODE_LOCAL).build()
         currentAudioSessionId = player.audioSessionId
+        // Continuous playback by default: when the queue ends it loops back to the start
+        // instead of stopping (user can still switch repeat off / one in the app).
+        player.repeatMode = Player.REPEAT_MODE_ALL
         // Audio focus is handled by ExoPlayer via setAudioAttributes(..., handleAudioFocus=true);
         // becoming-noisy (headphones unplugged) pauses via setHandleAudioBecomingNoisy(true).
         // NOTE: deliberately no stopSelf() on STATE_ENDED — stopping the service kills the
